@@ -19,6 +19,7 @@ namespace esphome {
       void set_segment_size(const int segmentSize) { this->segmentSize = segmentSize; };
 
       void showTime(Color color, const int hour, const int minute, const int pos);
+      void set_move_duration(uint32_t ms) { this->moveDuration = ms; };
       void randColor(uint8_t hue, uint8_t var, int time, int sat);
       void matrix();
       void nationalDay();
@@ -86,7 +87,17 @@ namespace esphome {
       int cx = 0;
       int cy = 0;
 
-      void displayDigit(Color color, const int digit, const int x, const int y);
+      // Smooth time movement
+      float mask[NUM_LEDS];
+      float pass[NUM_LEDS];
+      float fromX = 0, fromY = 0, toX = 0, toY = 0, curX = 0, curY = 0;
+      uint32_t moveStart = 0;
+      uint32_t moveDuration = 1200;
+
+      void plot(const int x, const int y, const float w);
+      void displayDigit(const int digit, const int x, const int y, const float w);
+      void maskTime(const int h1, const int h2, const int m1, const int m2, const int x, const int y, const float w);
+      void applyMask(Color color);
 
       int mapint(int x, int in_min, int in_max, int out_min, int out_max) {
         return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
