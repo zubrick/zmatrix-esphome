@@ -29,16 +29,19 @@ namespace esphome {
       int h2 = hour%10;
       int m1 = minute/10;
       int m2 = minute%10;
-      int x = 0;
-      int y = 0;
-      int segmentSize = 1;
       int space = 1;
       int maxX = this->width + 1 - 2*this->segmentSize - space - 4;
       int maxY = this->height + 1 - 4*this->segmentSize - space - 6;
+
+      for (int i = 0; i < this->num_leds; i++) {
+        this->mask[i] = 0.0f;
+      }
+
       if (pos > 0) {
+        int x = 0;
+        int y = 0;
         if (pos < 75) {
           x = this->mapint(pos, 0, 74, 0, maxX);
-          y = 0;
         } else if (pos < 150) {
           x = maxX;
           y = this->mapint(pos, 75, 149, 0, maxY);
@@ -46,26 +49,85 @@ namespace esphome {
           x = this->mapint(pos, 150, 224, maxX, 0);
           y = maxY;
         } else if (pos < 300) {
-          x = 0;
           y = this->mapint(pos, 225, 299, maxY, 0);
         }
-      } else {
-        if(this->prevmin != minute) {
-          this->cx = random(0,maxX);
-          this->cy = random(0,maxY);
-          this->prevmin = minute;
-        }
-        x = cx;
-        y = cy;
+        this->maskTime(h1, h2, m1, m2, x, y, 1.0f);
+        this->applyMask(color);
+        return;
       }
-      this->displayDigit(color, h1, x, y);
-      this->displayDigit(color, h2, x+this->segmentSize+2+space, y);
-      //leds[XY(x+(this->segmentSize+2+1)*2 - 1, y+1)] = color;
-      //leds[XY(x+(this->segmentSize+2+1)*2 - 1, y+3)] = color;
-      this->displayDigit(color, m1, x, y+2*this->segmentSize+3+space);
-      this->displayDigit(color, m2, x+this->segmentSize+2+space, y+2*this->segmentSize+3+space);
-      //displayDigit(color, m1, x+(segmentSize+2+1)*2 + 1, y, segmentSize);
-      //displayDigit(color, m2, x+(segmentSize+2+1)*3 + 1, y, segmentSize);
+
+      uint32_t now = millis();
+      if (this->prevmin != minute) {
+        float nx = random(0, maxX);
+        float ny = random(0, maxY);
+        if (this->prevmin == -1) {
+          // First display after boot: no movement
+          this->fromX = this->toX = this->curX = nx;
+          this->fromY = this->toY = this->curY = ny;
+          this->moveStart = now - this->moveDuration;
+        } else {
+          // Start from where we are, even if the previous move is not finished
+          this->fromX = this->curX;
+          this->fromY = this->curY;
+          this->toX = nx;
+          this->toY = ny;
+          this->moveStart = now;
+        }
+        this->prevmin = minute;
+      }
+
+      float t = 1.0f;
+      if (this->moveDuration > 0) {
+        t = (float)(now - this->moveStart) / (float)this->moveDuration;
+        if (t > 1.0f) t = 1.0f;
+        if (t < 0.0f) t = 0.0f;
+      }
+      // easeInOutCubic: slow start, fast middle, slow end
+      float e = t < 0.5f ? 4.0f * t * t * t : 1.0f - powf(-2.0f * t + 2.0f, 3.0f) / 2.0f;
+      this->curX = this->fromX + (this->toX - this->fromX) * e;
+      this->curY = this->fromY + (this->toY - this->fromY) * e;
+
+      // Sub-pixel rendering: split each lit pixel between the 4 nearest positions
+      int ix = (int)floorf(this->curX);
+      int iy = (int)floorf(this->curY);
+      float fx = this->curX - ix;
+      float fy = this->curY - iy;
+      this->maskTime(h1, h2, m1, m2, ix, iy, (1.0f - fx) * (1.0f - fy));
+      if (fx > 0.001f) this->maskTime(h1, h2, m1, m2, ix + 1, iy, fx * (1.0f - fy));
+      if (fy > 0.001f) this->maskTime(h1, h2, m1, m2, ix, iy + 1, (1.0f - fx) * fy);
+      if (fx > 0.001f && fy > 0.001f) this->maskTime(h1, h2, m1, m2, ix + 1, iy + 1, fx * fy);
+      this->applyMask(color);
+    }
+
+    void ZMatrix::maskTime(const int h1, const int h2, const int m1, const int m2, const int x, const int y, const float w) {
+      int space = 1;
+      int dx = this->segmentSize + 2 + space;
+      int dy = 2 * this->segmentSize + 3 + space;
+      for (int i = 0; i < this->num_leds; i++) {
+        this->pass[i] = 0.0f;
+      }
+      this->displayDigit(h1, x, y, w);
+      this->displayDigit(h2, x + dx, y, w);
+      this->displayDigit(m1, x, y + dy, w);
+      this->displayDigit(m2, x + dx, y + dy, w);
+      for (int i = 0; i < this->num_leds; i++) {
+        this->mask[i] += this->pass[i];
+        if (this->mask[i] > 1.0f) this->mask[i] = 1.0f;
+      }
+    }
+
+    void ZMatrix::plot(const int x, const int y, const float w) {
+      if (x < 0 || x >= this->width || y < 0 || y >= this->height) return;
+      // Assignment, not addition: corners shared by two segments must not be counted twice
+      this->pass[XY(x, y)] = w;
+    }
+
+    void ZMatrix::applyMask(Color color) {
+      for (int i = 0; i < this->num_leds; i++) {
+        if (this->mask[i] > 0.0f) {
+          this->finalleds[i] = this->finalleds[i].gradient(color, (uint8_t)(this->mask[i] * 255.0f + 0.5f));
+        }
+      }
     }
 
     void ZMatrix::randColor(uint8_t hue, uint8_t var, int time) {
@@ -361,40 +423,40 @@ namespace esphome {
       }
     }
 
-    void ZMatrix::displayDigit(Color color, const int digit, const int x, const int y) {
+    void ZMatrix::displayDigit(const int digit, const int x, const int y, const float w) {
       if(digit == 0 || digit == 1 || digit == 2 || digit == 3 || digit == 4 || digit == 7 || digit == 8 || digit == 9) { // Seg A
         for (int i = 0; i < this->segmentSize+2; i++) {
-          this->finalleds[XY(x+this->segmentSize+1, y+i)] = color;
+          this->plot(x+this->segmentSize+1, y+i, w);
         }
       }
       if(digit == 0 || digit == 1 || digit == 3 || digit == 4 || digit == 5 || digit == 6 || digit == 7 || digit == 8 || digit == 9) { // Seg B
         for (int i = 0; i < this->segmentSize+2; i++) {
-          this->finalleds[XY(x+this->segmentSize+1, y+this->segmentSize+1+i)] = color;
+          this->plot(x+this->segmentSize+1, y+this->segmentSize+1+i, w);
         }
       }
       if(digit == 0 || digit == 2 || digit == 3 || digit == 5 || digit == 6 || digit == 8 || digit == 9) { // Seg C
         for (int i = 0; i < this->segmentSize+2; i++) {
-          this->finalleds[XY(x+i, y+2*this->segmentSize+2)] = color;
+          this->plot(x+i, y+2*this->segmentSize+2, w);
         }
       }
       if(digit == 0 || digit ==2 || digit == 6 || digit == 8) { // Seg D
         for (int i = 0; i < this->segmentSize+2; i++) {
-          this->finalleds[XY(x, y+this->segmentSize+1+i)] = color;
+          this->plot(x, y+this->segmentSize+1+i, w);
         }
       }
       if(digit == 0 || digit ==4 || digit ==5 || digit ==6 || digit == 8 || digit == 9) { // Seg E
         for (int i = 0; i < this->segmentSize+2; i++) {
-          this->finalleds[XY(x, y+i)] = color;
+          this->plot(x, y+i, w);
         }
       }
       if(digit == 0 || digit == 2 || digit == 3 || digit == 5 || digit == 6 || digit == 7 || digit == 8 || digit == 9) { // Seg F
         for (int i = 0; i < this->segmentSize+2; i++) {
-          this->finalleds[XY(x+i, y)] = color;
+          this->plot(x+i, y, w);
         }
       }
       if(digit == 2 || digit == 3 || digit == 4 || digit == 5 || digit == 6 || digit == 8 || digit == 9) { // Seg G
         for (int i = 0; i < this->segmentSize+2; i++) {
-          this->finalleds[XY(x+i, y+this->segmentSize+1)] = color;
+          this->plot(x+i, y+this->segmentSize+1, w);
         }
       }
     }

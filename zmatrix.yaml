@@ -4,7 +4,9 @@ esphome:
   on_boot:
     - priority: 500
       then:
-        - lambda: id(esp_started) = 1;
+        - lambda: |-
+            id(esp_started) = 1;
+            id(zmatrix_id).set_move_duration(id(move_duration).state);
 
 globals:
   - id: esp_started
@@ -81,14 +83,17 @@ time:
 
 
 light:
-  - platform: neopixelbus
-    variant: WS2812X
+  - platform: esp32_rmt_led_strip
+    chipset: WS2812
     pin: ${lightpin}
     num_leds: 256
-    type: GRB
+    channel_colors: GRB
+    rmt_symbols: 512
+    use_psram: false
     id: led_matrix_light
     internal: True
-    restore_mode: ALWAYS_OFF
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
   - platform: rgb
     name: Forced Color
     id: forcedcolor
@@ -233,6 +238,18 @@ number:
     initial_value: 10
     optimistic: True
     entity_category: config
+  - platform: template
+    name: Time move duration (ms)
+    id: move_duration
+    min_value: 0
+    max_value: 5000
+    step: 100
+    restore_value: True
+    initial_value: 1200
+    optimistic: True
+    entity_category: config
+    on_value:
+      - lambda: id(zmatrix_id).set_move_duration(x);
 
   - platform: template
     id: nfred
