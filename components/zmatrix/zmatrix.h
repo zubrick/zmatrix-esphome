@@ -19,7 +19,7 @@ namespace esphome {
       void set_segment_size(const int segmentSize) { this->segmentSize = segmentSize; };
 
       void showTime(Color color, const int hour, const int minute, const int pos);
-      void randColor(uint8_t hue, uint8_t var, int time);
+      void randColor(uint8_t hue, uint8_t var, int time, int sat);
       void matrix();
       void nationalDay();
       void fire();
@@ -32,9 +32,14 @@ namespace esphome {
 
       void select_index(size_t index);
       Color get_finalled(uint8_t x, uint8_t y, float brightness);
+      Color get_led(uint8_t x, uint8_t y);
+
+      void test_leds();
 
       float set_light_sensor_val(float newval);
       float get_light_sensor_val();
+
+      void set_clampLowValue(int val) { this->clampLowValue = val; }
 
       uint16_t XY( uint8_t x, uint8_t y) {
         if ( (y & 0x01)) {
@@ -73,8 +78,9 @@ namespace esphome {
       Color end[NUM_LEDS];
       int skiped = 1;
       int previousTime = 0;
-      int animBrightnessValue = 250;
+      int animBrightnessValue = 186;
       int animSkipValue = 0;
+      int clampLowValue = 0;
 
       int prevmin = -1;
       int cx = 0;

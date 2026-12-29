@@ -68,7 +68,7 @@ namespace esphome {
       //displayDigit(color, m2, x+(segmentSize+2+1)*3 + 1, y, segmentSize);
     }
 
-    void ZMatrix::randColor(uint8_t hue, uint8_t var, int time) {
+    void ZMatrix::randColor(uint8_t hue, uint8_t var, int time, int sat) {
       int totTime = time + time * this->animSkipValue;
       if (skiped < this->animSkipValue) {
         skiped++;
@@ -85,7 +85,7 @@ namespace esphome {
         //Serial.print("hue:");
         //Serial.println(hue);
         for(int i = 0; i < this->num_leds; i++) {
-          esphome::light::ESPHSVColor hsv((uint8_t)random(hue-var, hue+var), random(128, 255), random(0, animBrightnessValue));
+          esphome::light::ESPHSVColor hsv((uint8_t)random(hue-var, hue+var), random(0, 128) + sat, random(0, animBrightnessValue+sat/2));
           this->start[i] = this->end[i];
           this->end[i] = hsv.to_rgb();
           this->leds[i] = this->start[i];
@@ -95,12 +95,81 @@ namespace esphome {
         int diff = millis() - this->previousTime;
         for(int i = 0; i < this->num_leds; i++) {
           if ((i % (animSkipValue + 1)) == skiped) {
-            this->leds[i] = Color((int)(this->start[i].red+(float)(this->end[i].red - this->start[i].red)*(float)diff/(float)totTime),
-                                  (int)(this->start[i].green+(float)(this->end[i].green - this->start[i].green)*(float)diff/(float)totTime),
-                                  (int)(this->start[i].blue+(float)(this->end[i].blue - this->start[i].blue)*(float)diff/(float)totTime));
+            this->leds[i] = Color((uint8_t)max(0, (int)(this->start[i].red+(float)(this->end[i].red - this->start[i].red)*(float)diff/(float)totTime)),
+                                  (uint8_t)max(0, (int)(this->start[i].green+(float)(this->end[i].green - this->start[i].green)*(float)diff/(float)totTime)),
+                                  (uint8_t)max(0, (int)(this->start[i].blue+(float)(this->end[i].blue - this->start[i].blue)*(float)diff/(float)totTime)));
           }
         }
       }
+
+    }
+
+    void ZMatrix::test_leds() {
+      uint8_t j=0;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(i*17, 0, 0);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(0, i*17, 0);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(0, 0, i*17);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(i*17, i*17, 0);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(0, i*17, i*17);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(i*17, 0, i*17);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(i*17, i*17, i*17);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(i, 0, 0);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(i+16, 0, 0);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(0, i, 0);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(0, i+16, 0);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(0, 0, i);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(0, 0, i+16);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(i, i, 0);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(0, i, 1);
+      }
+      j += 16;
+      for (uint8_t i = 0; i < 16; i++) {
+        this->leds[i + j] = Color(1, i, i);
+      }
+
     }
 
     void ZMatrix::matrix() {
@@ -156,9 +225,9 @@ namespace esphome {
 
             esphome::light::ESPHSVColor newcolor;
             if (c) {
-              newcolor = esphome::light::ESPHSVColor(0, 0, random(minBrightness, animBrightnessValue));
+              newcolor = esphome::light::ESPHSVColor(0, 0, random(minBrightness, animBrightnessValue+64));
             } else {
-              newcolor = esphome::light::ESPHSVColor(0, random(128, 255), random(minBrightness, animBrightnessValue));
+              newcolor = esphome::light::ESPHSVColor(0, random(128, 255), random(minBrightness, animBrightnessValue+64));
             }
             this->start[XY(x, y)] = this->end[XY(x, y)];
             this->end[XY(x, y)] = newcolor.to_rgb();
@@ -173,6 +242,7 @@ namespace esphome {
                                 (int)(this->start[i].green+(float)(this->end[i].green - this->start[i].green)*(float)diff/(float)totTime),
                                 (int)(this->start[i].blue+(float)(this->end[i].blue - this->start[i].blue)*(float)diff/(float)totTime));
         }
+
       }
     }
 
@@ -325,7 +395,18 @@ namespace esphome {
     }
 
     Color ZMatrix::get_finalled(uint8_t x, uint8_t y, float brightness) {
-      return Color(this->finalleds[this->XY(x, y)].red * brightness, this->finalleds[this->XY(x, y)].green * brightness, this->finalleds[this->XY(x, y)].blue * brightness);
+      brightness = brightness > 0 ? brightness : 0.0;
+      int red = (int)(this->finalleds[this->XY(x, y)].red * brightness);
+      int green = (int)(this->finalleds[this->XY(x, y)].green * brightness);
+      int blue = (int)(this->finalleds[this->XY(x, y)].blue * brightness);
+      red = red < this->clampLowValue ? 0 : red;
+      green = green < this->clampLowValue ? 0 : green;
+      blue = blue < this->clampLowValue ? 0 : blue;
+      return Color(red, green, blue);
+    }
+
+    Color ZMatrix::get_led(uint8_t x, uint8_t y) {
+      return this->leds[this->XY(x, y)];
     }
 
     void ZMatrix::copy_leds() {

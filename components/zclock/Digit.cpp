@@ -43,24 +43,34 @@ namespace esphome {
     Digit::Digit(esphome::display::Display* d, uint8_t value, uint16_t xo, uint16_t yo, esphome::Color color) {
       this->_display = d;
       this->_value = value;
-      this->_xOffset = xo;
-      this->_yOffset = yo;
+      this->_xPos = xo;
+      this->_yPos = yo;
       this->_color = color;
+      this->_xOffset = _xPos + _xDelta;
+      this->_yOffset = _yPos + _yDelta;
     }
 
     Digit::Digit(esphome::display::Display* d, uint8_t value, uint16_t xo, uint16_t yo, esphome::Color color, int segHeight, int segWidth) {
       this->_display = d;
       this->_value = value;
-      this->_xOffset = xo;
-      this->_yOffset = yo;
+      this->_xPos = xo;
+      this->_yPos = yo;
       this->_color = color;
       this->segHeight = segHeight;
       this->segWidth = segWidth;
     }
 
-    void Digit::setOffset(uint16_t  xo, uint16_t yo) {
-      this->_xOffset = xo;
-      this->_yOffset = yo;
+    void Digit::setDelta(uint16_t  xo, uint16_t yo) {
+      this->_xDelta = xo;
+      this->_yDelta = yo;
+      this->_xOffset = _xPos + _xDelta;
+      this->_yOffset = _yPos + _yDelta;
+    }
+    void Digit::setPos(uint16_t  xo, uint16_t yo) {
+      this->_xPos = xo;
+      this->_yPos = yo;
+      this->_xOffset = _xPos + _xDelta;
+      this->_yOffset = _yPos + _yDelta;
     }
 
     void Digit::setColor(esphome::Color color) {
@@ -97,8 +107,13 @@ namespace esphome {
     void Digit::DrawColon()
     {
       // Colon is drawn to the left of this digit
-      drawFillRect(-2, segHeight-1, 1,2, this->_color);
-      drawFillRect(-2, segHeight+1+3, 1,2, this->_color);
+      if (segWidth > 7) {
+        drawFillRect(-5, segHeight-2, 2, 2, this->_color);
+        drawFillRect(-5, segHeight+2+3, 2, 2, this->_color);
+      } else {
+        drawFillRect(-2, segHeight-1, 1,2, this->_color);
+        drawFillRect(-2, segHeight+1+3, 1,2, this->_color);
+      }
     }
 
     void Digit::DrawDot()

@@ -27,11 +27,14 @@ namespace esphome {
       void setTimeColor(esphome::Color color);
       void setDateColor(esphome::Color color);
 
+      void set_mode(int mode) { this->mode = mode;}
+
       float mapfloat(float x, float in_min, float in_max, float out_min, float out_max) {
         return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
       }
 
       String get_date() {return this->_date_string;}
+      int get_mode() { return this->mode; }
 
       uint16_t getxo() { return xo; }
       uint16_t getyo() { return yo; }
@@ -45,6 +48,12 @@ namespace esphome {
 
       esphome::Color time_color = esphome::Color(0, 255, 255);
       esphome::Color date_color = esphome::Color(0, 255, 0);
+      esphome::Color date_color2 = esphome::Color(0, 255, 0);
+      esphome::Color date_color3 = esphome::Color(0, 255, 0);
+      esphome::Color date_color4 = esphome::Color(0, 255, 0);
+      esphome::Color date_color5 = esphome::Color(0, 255, 0);
+
+      int mode = 0;
 
       uint8_t update_interval_ms_ = 10;
 

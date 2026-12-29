@@ -15,10 +15,10 @@ globals:
 i2c:
 
 external_components:
-  #- source: zmatrix-esphome/components
-  - source: github://zubrick/zmatrix-esphome@main
-    components: [ ds3231, zmatrix ]
-    refresh: 10min
+  - source: zmatrix-esphome/components
+  # - source: github://zubrick/zmatrix-esphome@main
+  #   components: [ ds3231, zmatrix ]
+  #   refresh: 10min
 
 zmatrix:
   id: zmatrix_id
@@ -29,9 +29,9 @@ sensor:
     id: light_sensor
     name: Light sensor
     attenuation: 12db
-    device_class: illuminance
     update_interval: 1s
     unit_of_measurement: "%"
+    icon: mdi:brightness-5
     accuracy_decimals: 4
     filters:
       - lambda: id(lightsensorvolts).publish_state(x);
@@ -81,14 +81,17 @@ time:
 
 
 light:
-  - platform: neopixelbus
-    variant: WS2812X
+  - platform: esp32_rmt_led_strip
+    id: led_matrix_light
     pin: ${lightpin}
     num_leds: 256
-    type: GRB
-    id: led_matrix_light
-    internal: True
-    restore_mode: ALWAYS_OFF
+    chipset: WS2812
+    channel_colors: GRB
+    rmt_symbols: 512
+    use_psram: false
+    internal: true
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
   - platform: rgb
     name: Forced Color
     id: forcedcolor
@@ -96,6 +99,8 @@ light:
     green: fgreen
     blue: fblue
     restore_mode: RESTORE_DEFAULT_OFF
+
+
 
 output:
   - platform: template
@@ -155,6 +160,15 @@ number:
     initial_value: 10
     optimistic: True
   - platform: template
+    name: Color Saturation
+    id: saturation
+    min_value: 0
+    max_value: 127
+    step: 1
+    restore_value: True
+    initial_value: 127
+    optimistic: True
+  - platform: template
     name: Digit brightness
     id: digit_brightness
     min_value: 0
@@ -172,7 +186,6 @@ number:
     restore_value: True
     initial_value: 90.0
     optimistic: True
-    entity_category: config
   - platform: template
     name: Min Autobrightness
     id: min_autobrightness
@@ -233,6 +246,20 @@ number:
     initial_value: 10
     optimistic: True
     entity_category: config
+  - platform: template
+    name: Clamp Low led values
+    id: clamp_low_value
+    min_value: 0.0
+    max_value: 32.0
+    step: 1.0
+    restore_value: True
+    initial_value: 0.0
+    optimistic: True
+    entity_category: config
+    on_value:
+      then:
+        - lambda: |-
+            id(zmatrix_id).set_clampLowValue((int)id(clamp_low_value).state);
 
   - platform: template
     id: nfred
@@ -347,6 +374,7 @@ display:
         }
       } else {
         float brightness = id(zmatrix_id).get_light_sensor_val()/100;
+        //ESP_LOGD("display", "brightness %f, sensor_val %f)", brightness, id(zmatrix_id).get_light_sensor_val());
         if (id(forcebrightness).state) {
           if (id(forcedcolor).current_values.is_on()) {
             brightness = id(forcedcolor).current_values.get_brightness();
@@ -354,41 +382,49 @@ display:
             brightness = 0.0;
           }
         }
-        if (id(currentbrightness).state != (brightness*100)) {
-          id(currentbrightness).publish_state(brightness*100);
-        }
-        Color timeColor = Color(id(digit_brightness).state, id(digit_brightness).state ,id(digit_brightness).state);
-
-        uint8_t val = (int)(64 + (float)millis()/(float)(id(colorspeed).state*10))%256;
         auto time = id(ds3231_time).get_time();
-        //ESP_LOGD("display", "frame");
-        if (id(forcedcolor).current_values.is_on()) {
-          val = (int)(id(nfhue).state*256/360);
-        }
-        if (id(currenthue).state != (val*360/256)) {
-          id(currenthue).publish_state(val*360/256);
-        }
-        if (time.day == 1 && time.month == 8) {
-          id(zmatrix_id).nationalDay();
-          timeColor = Color(0,0,0);
-        } else if (id(currentbrightness).state < id(min_autobrightness).state + 0.5) {
+        if (id(lightsensorvolts).state < id(voltage_empty).state) {
           id(zmatrix_id).empty();
-          timeColor = Color(id(digit_brightness).state, 0, 0);
-        } else {
-          if (id(animationselect).active_index() == 0) {
-            id(zmatrix_id).randColor(val, id(variance).state, id(animspeed).state*1000);
-          } else if (id(animationselect).active_index() == 1) {
-            id(zmatrix_id).matrix();
-          } else if (id(animationselect).active_index() == 2) {
-            id(zmatrix_id).fire();
+          id(zmatrix_id).copy_leds();
+          id(zmatrix_id).showTime(Color(16, 0, 0), time.hour, time.minute, -1);
+          for (int x = 0; x < 16; x++) {
+            for (int y = 0; y < 16; y++) {
+              it.draw_pixel_at(x, y, id(zmatrix_id).get_finalled(x, y, 1.0));
+            }
           }
-        }
+        } else {
+          if (id(currentbrightness).state != (brightness*100)) {
+            id(currentbrightness).publish_state(brightness*100);
+          }
+          Color timeColor = Color(id(digit_brightness).state, id(digit_brightness).state ,id(digit_brightness).state);
 
-        id(zmatrix_id).copy_leds();
-        id(zmatrix_id).showTime(timeColor, time.hour, time.minute, -1);
-        for (int x = 0; x < 16; x++) {
-          for (int y = 0; y < 16; y++) {
-            it.draw_pixel_at(x, y, id(zmatrix_id).get_finalled(x, y, brightness));
+          uint8_t val = (int)(64 + (float)millis()/(float)(id(colorspeed).state*10))%256;
+
+          if (id(forcedcolor).current_values.is_on()) {
+            val = (int)(id(nfhue).state*256/360);
+          }
+          if (id(currenthue).state != (val*360/256)) {
+            id(currenthue).publish_state(val*360/256);
+          }
+          if (time.day == 1 && time.month == 8) {
+            id(zmatrix_id).nationalDay();
+            timeColor = Color(0,0,0);
+          } else {
+            if (id(animationselect).active_index() == 0) {
+              //ESP_LOGD("display", "randColor(%u, %u, %f)", val, (uint8_t)(id(variance).state*1), (int)(id(animspeed).state*1000), (uint8_t)(id(saturation).state*1));
+              id(zmatrix_id).randColor(val, (uint8_t)(id(variance).state*1), (int)(id(animspeed).state*1000), (uint8_t)(id(saturation).state*1));
+            } else if (id(animationselect).active_index() == 1) {
+              id(zmatrix_id).matrix();
+            } else if (id(animationselect).active_index() == 2) {
+              id(zmatrix_id).fire();
+            }
+          }
+          id(zmatrix_id).copy_leds();
+          id(zmatrix_id).showTime(timeColor, time.hour, time.minute, -1);
+          for (int x = 0; x < 16; x++) {
+            for (int y = 0; y < 16; y++) {
+              it.draw_pixel_at(x, y, id(zmatrix_id).get_finalled(x, y, brightness));
+            }
           }
         }
       }

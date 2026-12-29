@@ -21,13 +21,18 @@ namespace esphome {
       void DrawColon();
       void DrawDot();
       void setColor(esphome::Color color);
-      void setOffset(uint16_t  xo, uint16_t yo);
+      void setDelta(uint16_t  xo, uint16_t yo);
+      void setPos(uint16_t  xp, uint16_t yp);
 
     private:
       esphome::display::Display* _display;
       uint8_t _value;
       uint8_t _prev_value;
       esphome::Color _color;
+      uint16_t _xPos;
+      uint16_t _yPos;
+      uint16_t _xDelta = 0;
+      uint16_t _yDelta = 0;
       uint16_t _xOffset;
       uint16_t _yOffset;
       int animSpeed = 25;
