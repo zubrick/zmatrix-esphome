@@ -269,7 +269,7 @@ number:
     max_value: 5000
     step: 100
     restore_value: True
-    initial_value: 1200
+    initial_value: 1600
     optimistic: True
     entity_category: config
     on_value:

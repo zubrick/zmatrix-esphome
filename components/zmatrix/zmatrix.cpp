@@ -58,23 +58,26 @@ namespace esphome {
 
       uint32_t now = millis();
       if (this->prevmin != minute) {
-        float nx = random(0, maxX);
-        float ny = random(0, maxY);
+        int nx = random(0, maxX);
+        int ny = random(0, maxY);
         if (this->prevmin == -1) {
           // First display after boot: no movement
-          this->fromX = this->toX = this->curX = nx;
-          this->fromY = this->toY = this->curY = ny;
+          this->fromX = this->toX = nx;
+          this->fromY = this->toY = ny;
           this->moveStart = now - this->moveDuration;
         } else {
-          // Start from where we are, even if the previous move is not finished
-          this->fromX = this->curX;
-          this->fromY = this->curY;
+          // Old time fades out where it was, new time fades in at a new place
+          this->fromX = this->toX;
+          this->fromY = this->toY;
           this->toX = nx;
           this->toY = ny;
+          this->oldHour = this->lastHour;
+          this->oldMinute = this->prevmin;
           this->moveStart = now;
         }
         this->prevmin = minute;
       }
+      this->lastHour = hour;
 
       float t = 1.0f;
       if (this->moveDuration > 0) {
@@ -82,20 +85,15 @@ namespace esphome {
         if (t > 1.0f) t = 1.0f;
         if (t < 0.0f) t = 0.0f;
       }
-      // easeInOutCubic: slow start, fast middle, slow end
-      float e = t < 0.5f ? 4.0f * t * t * t : 1.0f - powf(-2.0f * t + 2.0f, 3.0f) / 2.0f;
-      this->curX = this->fromX + (this->toX - this->fromX) * e;
-      this->curY = this->fromY + (this->toY - this->fromY) * e;
 
-      // Sub-pixel rendering: split each lit pixel between the 4 nearest positions
-      int ix = (int)floorf(this->curX);
-      int iy = (int)floorf(this->curY);
-      float fx = this->curX - ix;
-      float fy = this->curY - iy;
-      this->maskTime(h1, h2, m1, m2, ix, iy, (1.0f - fx) * (1.0f - fy));
-      if (fx > 0.001f) this->maskTime(h1, h2, m1, m2, ix + 1, iy, fx * (1.0f - fy));
-      if (fy > 0.001f) this->maskTime(h1, h2, m1, m2, ix, iy + 1, (1.0f - fx) * fy);
-      if (fx > 0.001f && fy > 0.001f) this->maskTime(h1, h2, m1, m2, ix + 1, iy + 1, fx * fy);
+      // Crossfade: the previous time fades out at the previous position
+      // while the new time fades in at the new position
+      float s = t * t * (3.0f - 2.0f * t);  // smoothstep
+      if (s < 1.0f) {
+        this->maskTime(this->oldHour / 10, this->oldHour % 10, this->oldMinute / 10, this->oldMinute % 10,
+                       (int)this->fromX, (int)this->fromY, 1.0f - s);
+      }
+      this->maskTime(h1, h2, m1, m2, (int)this->toX, (int)this->toY, s);
       this->applyMask(color);
     }
 

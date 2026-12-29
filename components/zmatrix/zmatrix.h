@@ -87,12 +87,15 @@ namespace esphome {
       int cx = 0;
       int cy = 0;
 
-      // Smooth time movement
+      // Crossfade when the time moves
       float mask[NUM_LEDS];
       float pass[NUM_LEDS];
       float fromX = 0, fromY = 0, toX = 0, toY = 0, curX = 0, curY = 0;
       uint32_t moveStart = 0;
-      uint32_t moveDuration = 1200;
+      uint32_t moveDuration = 1600;
+      int lastHour = 0;
+      int oldHour = 0;
+      int oldMinute = 0;
 
       void plot(const int x, const int y, const float w);
       void displayDigit(const int digit, const int x, const int y, const float w);
